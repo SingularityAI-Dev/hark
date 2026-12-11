@@ -27,6 +27,9 @@ public enum TextCleaner {
     private static let whitespaceRuns = regex(#"[ \t]+"#)
     private static let leadingJunk = regex(#"^[\s,.;:]+"#)
     private static let sentenceStart = regex(#"(^|[.!?]\s+)([a-z])"#)
+    /// A "#" the recogniser glues to a word or a punctuation mark ("#So", "the #plan", "#?").
+    /// A "#" before a digit is a number sign and stays.
+    private static let strayHash = regex(#"#(?=[^\d\s#])"#)
 
     private static func replace(_ expression: NSRegularExpression, in text: String, with template: String) -> String {
         expression.stringByReplacingMatches(
@@ -34,7 +37,8 @@ public enum TextCleaner {
     }
 
     public static func clean(_ raw: String) -> String {
-        var text = replace(fillers, in: raw, with: "")
+        var text = replace(strayHash, in: raw, with: "")
+        text = replace(fillers, in: text, with: "")
         text = replace(stutters, in: text, with: "$1")
         for _ in 0..<3 { text = replace(repeatedPhrases, in: text, with: "$1") }
         text = replace(youKnowAside, in: text, with: " ")
