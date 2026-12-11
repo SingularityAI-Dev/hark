@@ -183,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             indicator.show(.listening)
             muteSoon()
             if settings.alwaysPolish { Refiner.prewarm(dictionary: settings.dictionary) }
+            PolishServer.warmConnection()
             enqueue { [self] in
                 do {
                     let model = indicator.model

@@ -616,3 +616,37 @@ import Testing
         #expect(EditPairs.screenTail("abcdef", limit: 3) == "def")
     }
 }
+
+@Suite struct ClaudeMessagesTests {
+    private func data(_ object: [String: Any]) -> Data { try! JSONSerialization.data(withJSONObject: object) }
+
+    @Test func bodyHasNoSamplingAndThinkingOff() {
+        let body = ClaudeMessages.body(model: "m", instructions: "sys", prompt: "hi")
+        #expect(body["temperature"] == nil)
+        #expect((body["thinking"] as? [String: String])?["type"] == "disabled")
+        #expect(body["system"] as? String == "sys")
+        #expect((body["messages"] as? [[String: String]])?.first?["content"] == "hi")
+    }
+
+    @Test func joinsTextBlocksAndSkipsOthers() throws {
+        let reply = try ClaudeMessages.reply(from: data([
+            "model": "claude-haiku-5-5", "stop_reason": "end_turn",
+            "content": [["type": "thinking", "thinking": ""], ["type": "text", "text": "Hello, "], ["type": "text", "text": "HubSpot."]],
+        ]))
+        #expect(reply.text == "Hello, HubSpot.")
+        #expect(reply.model == "claude-haiku-5-5")
+    }
+
+    @Test func refusalAndCutOffAndEmptyFail() {
+        #expect(throws: ClaudeMessages.Failure.self) {
+            try ClaudeMessages.reply(from: data(["stop_reason": "refusal", "content": [["type": "text", "text": "x"]]]))
+        }
+        #expect(throws: ClaudeMessages.Failure.self) {
+            try ClaudeMessages.reply(from: data(["stop_reason": "max_tokens", "content": [["type": "text", "text": "x"]]]))
+        }
+        #expect(throws: ClaudeMessages.Failure.self) {
+            try ClaudeMessages.reply(from: data(["stop_reason": "end_turn", "content": []]))
+        }
+        #expect(throws: ClaudeMessages.Failure.self) { try ClaudeMessages.reply(from: Data("not json".utf8)) }
+    }
+}
