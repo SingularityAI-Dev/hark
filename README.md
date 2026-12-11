@@ -108,7 +108,7 @@ Check what this Mac supports at any time:
 | --- | --- |
 | Dictate | Hold **Fn**, speak, release |
 | Hands-free | Tap **Fn** once, speak, press Fn again to finish. Space while holding Fn does the same |
-| Skip polish for this one | Tap **Shift** while dictating |
+| Polish this one (or skip it, with polish always on) | Tap **Shift** while dictating |
 | Cancel | **Esc** |
 | Paste the last result again | **Ctrl+Cmd+V** |
 
@@ -158,7 +158,7 @@ Every dictation gets instant cleanup with no model: filler sounds ("um", "uh", "
 "ah"), repeated words and phrases ("I'm going to I'm going to"), and "you know" used as
 filler are removed, and sentence capitals are fixed.
 
-Then polish, on by default, hands the text to a language model told to keep only what you
+Then polish, off by default and switched on for one dictation with Shift, hands the text to a language model told to keep only what you
 meant: "so I need to go to this website, uh, wait sorry, it's an email in my gmail, oh no
 wait, sorry, it's a conversation in whatsapp" becomes "I need to go to a conversation in
 WhatsApp." Its answer is thrown away if it does not read as a cleanup of your own words.

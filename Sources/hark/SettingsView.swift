@@ -34,10 +34,10 @@ struct SettingsView: View {
             }
 
             Section("Cleanup") {
-                Toggle("Polish every dictation with the on-device model", isOn: $settings.alwaysPolish)
+                Toggle("Polish every dictation", isOn: $settings.alwaysPolish)
                     .disabled(!polishAvailable)
                 Text(polishAvailable
-                    ? "Fillers and repeats are always removed instantly. Polishing also drops what you take back (\"wait, sorry, it's the other one\") and half-finished phrases, and fixes punctuation. It adds about a second, more for long dictations. Tap Shift while dictating to switch it for that one."
+                    ? "Fillers and repeats are always removed instantly. Polishing also drops what you take back (\"wait, sorry, it's the other one\") and half-finished phrases, and fixes punctuation. It waits on a language model, so it is off by default: tap Shift while dictating to polish that one."
                     : "Apple Intelligence is off or unsupported on this Mac, so only the instant cleanup runs.")
                     .font(.caption).foregroundStyle(.secondary)
             }

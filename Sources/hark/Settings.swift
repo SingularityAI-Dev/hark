@@ -63,7 +63,7 @@ final class Settings: ObservableObject {
     @Published var keepHistoryDays: Int { didSet { defaults.set(keepHistoryDays, forKey: "keepHistoryDays") } }
 
     private init() {
-        defaults.register(defaults: ["soundsEnabled": true, "muteWhileDictating": true, "alwaysPolish": true, "learnFromEdits": true,
+        defaults.register(defaults: ["soundsEnabled": true, "muteWhileDictating": true, "alwaysPolish": false, "learnFromEdits": true,
             "learningActive": false, "readbackProbe": false,
         ])
         triggerKey = TriggerKey(rawValue: defaults.string(forKey: "triggerKey") ?? "") ?? .fn
