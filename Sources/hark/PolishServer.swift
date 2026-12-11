@@ -19,9 +19,22 @@ struct PolishServer {
     /// Tried in order when this server fails (error, refusal, timeout).
     var fallbacks: [PolishServer] = []
 
-    /// Claude's own share of the time before the fallback gets a turn. Haiku answers a
-    /// dictation in about a second, so a slower reply means something is wrong.
-    static let primaryTimeout: TimeInterval = 4
+    /// Claude's own share of the time before the fallback gets a turn. Measured on
+    /// 2026-12-11: this Mac's link has ~0.8 s round trips to api.anthropic.com, so a cold
+    /// request (TCP + TLS + request) took 2.1-6.9 s and a 4 s cut-off threw away answers
+    /// that were on their way. Warm requests take ~1.2 s.
+    static let primaryTimeout: TimeInterval = 8
+
+    /// Opens the connection to Anthropic while the user is still speaking, so the polish
+    /// request after the key is released skips the TCP and TLS handshakes (about 1.5 s on
+    /// this link). Sends no key and no text. Only when a Claude key is set.
+    static func warmConnection() {
+        guard ProcessInfo.processInfo.environment["HARK_ANTHROPIC"] != "off", Keychain.anthropicKey?.isEmpty == false,
+              let url = URL(string: "https://api.anthropic.com/") else { return }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.httpMethod = "HEAD"
+        URLSession.shared.dataTask(with: request).resume()
+    }
 
     /// The servers for one dictation. HARK_POLISH_URL, HARK_POLISH_MODEL and HARK_POLISH_KEY
     /// win when set (used by `make eval`), otherwise the snapshot's URL and model with the
