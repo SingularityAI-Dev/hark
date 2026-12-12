@@ -24,7 +24,7 @@ people; not for distribution.
 ## Why it exists
 
 Typeless does this job well, but it does it in the cloud. Studying its behaviour
-(`docs/findings.md`) showed three things worth avoiding:
+showed three things worth avoiding:
 
 **Your words leave the Mac.** Speech, cleanup, and context from the screen and the
 surrounding text are sent to its servers.
@@ -108,7 +108,7 @@ Check what this Mac supports at any time:
 | --- | --- |
 | Dictate | Hold **Fn**, speak, release |
 | Hands-free | Tap **Fn** once, speak, press Fn again to finish. Space while holding Fn does the same |
-| Skip polish for this one | Tap **Shift** while dictating |
+| Polish this one (or skip it, with polish always on) | Tap **Shift** while dictating |
 | Cancel | **Esc** |
 | Paste the last result again | **Ctrl+Cmd+V** |
 
@@ -158,7 +158,7 @@ Every dictation gets instant cleanup with no model: filler sounds ("um", "uh", "
 "ah"), repeated words and phrases ("I'm going to I'm going to"), and "you know" used as
 filler are removed, and sentence capitals are fixed.
 
-Then polish, on by default, hands the text to a language model told to keep only what you
+Then polish, off by default and switched on for one dictation with Shift, hands the text to a language model told to keep only what you
 meant: "so I need to go to this website, uh, wait sorry, it's an email in my gmail, oh no
 wait, sorry, it's a conversation in whatsapp" becomes "I need to go to a conversation in
 WhatsApp." Its answer is thrown away if it does not read as a cleanup of your own words.
@@ -287,7 +287,6 @@ Layout:
   dictation stats and the activity grid), unit tested.
 - `Sources/hark`: the app (event tap, audio capture, Apple speech, cleanup model, paste,
   indicator, settings, history, the hark window).
-- `docs/findings.md`: what was learned from studying Typeless and what hark does instead.
 
 **Stack:** Swift 6.2 toolchain, SwiftPM, AppKit, SwiftUI for settings and the indicator, Apple `Speech`
 (`SpeechAnalyzer`, `SpeechTranscriber`) and `FoundationModels`. No third-party packages.
