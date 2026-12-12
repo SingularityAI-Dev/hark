@@ -34,8 +34,8 @@ public struct PolishTrace: Codable, Equatable, Sendable {
     }
 
     /// Bumped by every change that alters pipeline output, so history can be split by
-    /// version. 1: the trace itself.
-    public static let currentPipelineVersion = 1
+    /// version. 1: the trace itself. 2: name matching.
+    public static let currentPipelineVersion = 2
 
     public var entryID: UUID
     public var winner: Path
@@ -50,6 +50,10 @@ public struct PolishTrace: Codable, Equatable, Sendable {
     public var pipelineVersion: Int
     /// A line written after the paste, carrying one contender's real outcome.
     public var late: Bool
+    /// How many names were put right, by the Dictionary and by what was on screen. Counts
+    /// only, never the names.
+    public var dictionarySnaps = 0
+    public var screenSnaps = 0
 
     public init(
         entryID: UUID, winner: Path, skipped: Skip? = nil, shiftFlipped: Bool = false,
@@ -87,5 +91,7 @@ public struct PolishTrace: Codable, Equatable, Sendable {
         learnedIDs = try values.decodeIfPresent([UUID].self, forKey: .learnedIDs) ?? []
         pipelineVersion = try values.decodeIfPresent(Int.self, forKey: .pipelineVersion) ?? 0
         late = try values.decodeIfPresent(Bool.self, forKey: .late) ?? false
+        dictionarySnaps = try values.decodeIfPresent(Int.self, forKey: .dictionarySnaps) ?? 0
+        screenSnaps = try values.decodeIfPresent(Int.self, forKey: .screenSnaps) ?? 0
     }
 }

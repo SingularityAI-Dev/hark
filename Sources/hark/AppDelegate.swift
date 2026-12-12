@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var recording = false
     private var startedAt = Date()
     private var targetApp: String?
+    /// The names on screen when the current dictation started. Memory only.
+    private var screenRead: Task<ScreenContext, Never>?
     private var settingsWindow: NSWindow?
     private var dashboardWindow: NSWindow?
     private var permissionTimer: Timer?
@@ -146,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let localeID = settings.localeID
         for pair in pairs {
             let verdict = LearnFilter.judge(
-                pair: pair, raw: record.raw, line: line, isWord: { Self.isDictionaryWord($0, localeID: localeID) }, learned: [])
+                pair: pair, raw: record.raw, line: line, isWord: { Dictation.isOrdinaryWord($0, localeID: localeID) }, learned: [])
             switch verdict {
             case .learnNow: await target.count(key: "would.learnNow", bundleID: record.bundleID)
             case .waitForSecond: await target.count(key: "would.wait", bundleID: record.bundleID)
@@ -155,17 +157,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    /// True when the spell checker knows `word` in the Settings language.
-    private static func isDictionaryWord(_ word: String, localeID: String) -> Bool {
-        NSSpellChecker.shared.checkSpelling(
-            of: word, startingAt: 0, language: localeID, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
-        ).location == NSNotFound
-    }
-
     private func handle(_ action: HotkeyStateMachine.Action) {
         switch action {
         case .start:
             targetApp = NSWorkspace.shared.frontmostApplication?.localizedName
+            screenRead = ScreenReader.start(dictionary: settings.dictionary, localeID: settings.localeID)
             // Read the last paste's field back once, unless a paste is still on its way or
             // Return already read it.
             if settings.learnFromEdits, inFlight == 0 {
@@ -212,6 +208,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let polish = settings.alwaysPolish != shiftFlipped
             let skip: PolishTrace.Skip? = polish ? nil : (shiftFlipped ? .shift : .settingOff)
             let snapshot = settings.snapshot
+            let localeID = settings.localeID
+            let screenRead = screenRead
+            self.screenRead = nil
             inFlight += 1
             enqueue { [self] in
                 defer { inFlight -= 1 }
@@ -231,7 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     }
                     let entryID = UUID()
                     var result = await Dictation.process(
-                        raw: raw, entryID: entryID, snapshot: snapshot, server: PolishServer.from(snapshot),
+                        raw: raw, entryID: entryID, snapshot: snapshot, screen: await screenRead?.value ?? .empty,
+                        localeID: localeID, server: PolishServer.from(snapshot),
                         skip: skip, shiftFlipped: shiftFlipped,
                         sink: { line in Task { await TraceLog.shared.appendLate(line) } })
                     result.trace.transcribeMilliseconds = transcribed
@@ -260,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
 
         case .cancel:
+            screenRead = nil
             setIcon(recording: false)
             unmute()
             indicator.hide()
