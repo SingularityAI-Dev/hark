@@ -5,7 +5,7 @@ import Testing
 /// "heard = meant" line.
 private let ordinary: Set<String> = [
     "hub", "stop", "spot", "spots", "the", "bus", "will", "at", "to", "list", "add", "it", "apps", "labs",
-    "laps", "open", "have", "i", "clause", "line", "are", "cloud", "flare", "paste", "target", "eleven",
+    "laps", "tabs", "spat", "open", "have", "i", "clause", "line", "are", "cloud", "flare", "paste", "target", "eleven",
     "step", "type", "less", "typeless", "make", "file", "read", "text", "a", "in", "is", "and",
 ]
 private func isWord(_ word: String) -> Bool { ordinary.contains(word.lowercased()) }
@@ -56,8 +56,16 @@ private func snap(_ text: String, dictionary: [String] = [], confirmed: [String]
 
     @Test func sameSoundAndOneLetterOff() {
         #expect(snap("use free LLM API and cloud flare", dictionary: ["FreeLLMAPI", "Cloudflare"]) == "use FreeLLMAPI and Cloudflare")
-        #expect(snap("I use 11 laps for voice", dictionary: ["ElevenLabs"]) == "I use ElevenLabs for voice")
+        #expect(snap("add it to hub spat", dictionary: ["HubSpot"]) == "add it to HubSpot")
         #expect(snap("I use typless", dictionary: ["Typeless"]) == "I use Typeless")
+    }
+
+    /// "11 tabs" and "11 laps" are both one letter from "11 labs", so a count of ordinary
+    /// things needs the name on screen.
+    @Test func countedThingsNeedTheScreen() {
+        #expect(snap("I have 11 tabs open", dictionary: ["ElevenLabs"]) == "I have 11 tabs open")
+        #expect(snap("I use 11 laps for voice", dictionary: ["ElevenLabs"]) == "I use 11 laps for voice")
+        #expect(snap("I use 11 laps for voice", dictionary: ["ElevenLabs"], confirmed: ["ElevenLabs"]) == "I use ElevenLabs for voice")
     }
 
     @Test func ordinaryWordIsNeverASoundAlike() {
@@ -144,6 +152,12 @@ private func snap(_ text: String, dictionary: [String] = [], confirmed: [String]
         let context = extract(session, dictionary: ["HubSpot", "Typeless", "ZenDesk"])
         #expect(context.confirmed == ["HubSpot"])
         #expect(!context.names.contains("HubSpot"))
+    }
+
+    @Test func proseWithBracketsIsNotAToolCall() {
+        #expect(extract("⏺ I checked HubSpot (the CRM) and it works").names == ["HubSpot"])
+        #expect(extract("⏺ Web Search(\"HubSpot\")").names == [])
+        #expect(extract("⏺ files - search (MCP)(query: \"HubSpot\")").names == [])
     }
 
     @Test func noMarkersMeansNothing() {

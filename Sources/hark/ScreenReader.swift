@@ -36,7 +36,8 @@ enum ScreenReader {
                 let context = ScreenContext.claudeCode(tail, dictionary: dictionary) {
                     Dictation.isOrdinaryWord($0, localeID: localeID)
                 }
-                log.notice("screen read in \(readTime) ms, \(context.confirmed.count) terms and \(context.names.count) names found in \(milliseconds(since: began)) ms")
+                let markers = ScreenContext.markerCounts(tail)
+                log.notice("screen read in \(readTime) ms, \(tail.count) characters, \(markers.claude) Claude and \(markers.speaker) speaker markers, \(context.confirmed.count) terms and \(context.names.count) names found in \(milliseconds(since: began)) ms")
                 return context
             }
         }
@@ -89,6 +90,9 @@ actor ScreenProbe {
         var finished = true
         var speakerMarks = 0
         var claudeMarks = 0
+        /// The app's own style names that look like message markers ("font-claude-message"),
+        /// to learn how it tells the two sides apart. Part of the app's code, not its text.
+        var styleNames: Set<String> = []
     }
     struct Run: Codable {
         var bundleID: String
@@ -140,7 +144,13 @@ actor ScreenProbe {
             guard AXUIElementCopyMultipleAttributeValues(element, names, [], &result) == .success,
                 let values = result as? [Any], values.count == 5
             else { continue }
-            let marks = ((values[3] as? [String] ?? []) + [values[4] as? String ?? ""]).joined(separator: " ").lowercased()
+            let styles = values[3] as? [String] ?? []
+            if reading.styleNames.count < 40 {
+                reading.styleNames.formUnion(styles.filter { style in
+                    ["user", "human", "claude", "assistant", "message"].contains { style.lowercased().contains($0) }
+                })
+            }
+            let marks = (styles + [values[4] as? String ?? ""]).joined(separator: " ").lowercased()
             if marks.contains("user-message") { reading.speakerMarks += 1 }
             if marks.contains("font-claude") || marks.contains("claude-response") { reading.claudeMarks += 1 }
             switch values[0] as? String {

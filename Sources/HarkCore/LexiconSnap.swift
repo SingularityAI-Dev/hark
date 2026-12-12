@@ -122,6 +122,8 @@ public enum LexiconSnap {
         guard distance <= allowed else { return nil }
         if window.allSatisfy({ $0.isNumber || isWord($0.word) }) {
             guard window.count > 1, term.key.count >= minimumLooseKey else { return nil }
+            // "11 tabs" is as close to "11 labs" as "11 laps" is. Only the screen can tell.
+            if !term.isOnScreen, window.contains(where: \.isNumber) { return nil }
         }
         return (distance, distance == 1 && key == term.key + [UInt8(ascii: "s")])
     }

@@ -57,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
         startHotkeysWhenTrusted()
         Task { await transcriber.prepare(locale: settings.locale) }
+        // The first spell check starts a system service, about 100 ms.
+        _ = Dictation.isOrdinaryWord("hello", localeID: settings.localeID)
         Task { await TraceLog.shared.load() }
     }
 

@@ -38,6 +38,19 @@ public struct ScreenContext: Equatable, Sendable {
         return ScreenContext(confirmed: confirmed, names: names)
     }
 
+    /// How many lines start with each marker, to check that a terminal really shows them.
+    public static func markerCounts(_ text: String) -> (claude: Int, speaker: Int) {
+        var counts = (claude: 0, speaker: 0)
+        for line in text.split(whereSeparator: \.isNewline) {
+            switch line.first {
+            case "⏺", "●": counts.claude += 1
+            case "❯", ">": counts.speaker += 1
+            default: break
+            }
+        }
+        return counts
+    }
+
     private enum Block { case none, prose, tool }
 
     private static func claudeBlocks(_ text: String) -> (prose: String, code: String) {
@@ -71,8 +84,8 @@ public struct ScreenContext: Equatable, Sendable {
         try! NSRegularExpression(pattern: pattern)  // compile-time constants
     }
 
-    /// "Bash(", "Web Search(", "server - tool (MCP)(".
-    private static let toolCall = regex(#"^\s*[A-Za-z][\w:. -]*(?:\(MCP\))?\("#)
+    /// "Bash(", "Web Search(", "server - tool (MCP)(", but not prose: "I checked HubSpot (the CRM)".
+    private static let toolCall = regex(#"^\s*(?:[A-Z]\w*(?: [A-Z]\w*)?|[\w:. -]+ \(MCP\))\("#)
     /// HubSpot, FreeLLMAPI: a capital first and another after a small letter. A name that
     /// starts small (readText) is nearly always code.
     private static let innerCapital = regex(#"^[A-Z][A-Za-z]*[a-z][A-Z][A-Za-z]*$"#)
