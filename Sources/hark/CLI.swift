@@ -16,6 +16,10 @@ enum CLI {
                                           full cleanup, the path live dictation uses; prints
                                           the text, and a "trace:" JSON line to stderr
         hark --clean <text>               rule-based cleanup only
+        hark --replay [--on-screen] <history.jsonl>
+                                          run past dictations through name matching and print
+                                          each change; writes nothing. --on-screen treats every
+                                          Dictionary term as visible
         hark --paste <text>               paste into the focused app, then restore the clipboard
         """
 
@@ -28,7 +32,7 @@ enum CLI {
         var flags: Set<String> = []
 
         static let valueOptions: Set<String> = ["--settings"]
-        static let knownFlags: Set<String> = ["--device-only"]
+        static let knownFlags: Set<String> = ["--device-only", "--on-screen"]
 
         init?(_ arguments: [String]) {
             guard let first = arguments.first else { return nil }
@@ -110,7 +114,7 @@ enum CLI {
             let server = parsed.flags.contains("--device-only") ? nil : PolishServer.from(snapshot)
             // No sink: the command line never writes the app's trace file.
             let result = await Dictation.process(
-                raw: text, entryID: UUID(), snapshot: snapshot, server: server,
+                raw: text, entryID: UUID(), snapshot: snapshot, localeID: Settings.shared.localeID, server: server,
                 skip: nil, shiftFlipped: false, sink: nil)
             print(result.text)
             FileHandle.standardError.write(Data("refined in \(elapsed())\n".utf8))
@@ -126,6 +130,8 @@ enum CLI {
             print(directory.appendingPathComponent("hark-start.wav").path)
             print(directory.appendingPathComponent("hark-finish.wav").path)
             return 0
+        case ("--replay", let path?):
+            return await replay(path, onScreen: parsed.flags.contains("--on-screen"))
         case ("--clean", let text?):
             print(TextCleaner.clean(text))
             return 0
@@ -149,6 +155,46 @@ enum CLI {
             correctionsText: defaults.string(forKey: "correctionsText") ?? "",
             polishServerURL: defaults.string(forKey: "polishServerURL"),
             polishServerModel: defaults.string(forKey: "polishServerModel"))
+    }
+
+    /// What name matching changes in past dictations, with Corrections and cleanup run first
+    /// as in live dictation. Prints to the terminal only.
+    @MainActor private static func replay(_ path: String, onScreen: Bool) -> Int32 {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            print("cannot read \(path)")
+            return 1
+        }
+        struct Entry: Decodable { var raw: String }
+        let snapshot = appSnapshot()
+        let screen = onScreen ? ScreenContext(confirmed: snapshot.dictionary, names: []) : .empty
+        let localeID = Settings.shared.localeID
+        var total = 0, changed = 0
+        var slowest = (time: 0, words: 0)
+        // The first spell check starts a system service; live dictation pays that once.
+        _ = Dictation.isOrdinaryWord("hello", localeID: localeID)
+        for line in data.split(separator: UInt8(ascii: "\n")) {
+            guard let entry = try? JSONDecoder().decode(Entry.self, from: line) else { continue }
+            total += 1
+            let cleaned = TextCleaner.clean(TextCleaner.apply(snapshot.corrections, to: entry.raw))
+            let began = ContinuousClock.now
+            let result = Dictation.snap(cleaned, dictionary: snapshot.dictionary, screen: screen, localeID: localeID)
+            let time = milliseconds(since: began)
+            if time > slowest.time { slowest = (time, TextCleaner.wordCount(cleaned)) }
+            guard result.text != cleaned else { continue }
+            changed += 1
+            let before = cleaned.split(whereSeparator: \.isWhitespace), after = result.text.split(whereSeparator: \.isWhitespace)
+            let difference = after.difference(from: before)
+            func words(_ changes: [CollectionDifference<Substring>.Change]) -> String {
+                changes.map { change in
+                    switch change {
+                    case .insert(_, let word, _), .remove(_, let word, _): String(word)
+                    }
+                }.joined(separator: " ")
+            }
+            print("\(words(difference.removals)) -> \(words(difference.insertions))")
+        }
+        print("\(changed) of \(total) dictations changed, slowest match \(slowest.time) ms on \(slowest.words) words")
+        return 0
     }
 
     private static func doctor() async {
