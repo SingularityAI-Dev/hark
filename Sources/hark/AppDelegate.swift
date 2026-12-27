@@ -241,12 +241,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                         indicator.hide()
                         return
                     }
-                    Inserter.paste(result.text)
+                    // Fit the text to the cursor (spacing, capital, final stop). History keeps
+                    // the unfitted text; the read-back compares against what was pasted.
+                    let fitted = CursorReader.fit(result.text, dictionary: snapshot.dictionary, localeID: localeID)
+                    Inserter.paste(fitted.text)
+                    result.trace.cursorRead = fitted.read.outcome.rawValue
+                    result.trace.cursorReadMilliseconds = fitted.read.milliseconds
+                    result.trace.cursorRules = fitted.rules.map(\.rawValue)
                     await TraceLog.shared.append(result.trace)
                     if settings.learnFromEdits {
                         let target = pasteTarget
                         let generation = await target.currentGeneration
-                        let pasted = result.text
+                        let pasted = fitted.text
                         Task.detached {
                             await target.capture(pasted: pasted, raw: raw, historyID: entryID, generation: generation)
                         }
@@ -301,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func pasteLast() {
         guard let entry = history.latest else { return }
-        Inserter.paste(entry.text)
+        Inserter.paste(CursorReader.fit(entry.text, dictionary: settings.dictionary, localeID: settings.localeID).text)
     }
 
     private let startSound = NSSound(data: Chime.wav(Chime.start))

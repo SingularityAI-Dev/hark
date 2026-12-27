@@ -135,6 +135,18 @@ enum CLI {
         case ("--clean", let text?):
             print(TextCleaner.clean(text))
             return 0
+        case ("--cursor-read", let text):
+            // After 3 s (time to click into a field), read the focused field as a paste would
+            // and print the outcome, read time, rules and fitted sample. Never the field's text.
+            try? await Task.sleep(for: .seconds(3))
+            let sample = text ?? "We should go."
+            let fitted = await MainActor.run {
+                CursorReader.fit(sample, dictionary: appSnapshot().dictionary, localeID: "en-ZA")
+            }
+            print("read: \(fitted.read.outcome.rawValue) in \(fitted.read.milliseconds) ms")
+            print("rules: \(fitted.rules.map(\.rawValue).joined(separator: ", "))")
+            print("fitted: [\(fitted.text)]")
+            return 0
         case ("--paste", let text?):
             await MainActor.run { Inserter.paste(text) }
             // Stay alive long enough for the clipboard to be restored.
