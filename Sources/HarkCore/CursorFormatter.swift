@@ -80,7 +80,7 @@ public enum CursorFormatter {
             rules.append(.leadingSpace)
         }
         if endsWithSingleStop(output) {
-            if textFollowsOnLine(after) {
+            if continuesAfter(after) {
                 output.removeLast()
                 rules.append(.dropStopBeforeText)
             } else if chatApps.contains(context.bundleID), isBlank(before), isBlank(after),
@@ -118,7 +118,7 @@ public enum CursorFormatter {
     }
 
     private static func isListMarker(_ line: String) -> Bool {
-        line.range(of: #"^(?:[-*•–]|\d{1,3}[.)])$"#, options: .regularExpression) != nil
+        line.range(of: #"^(?:[-*+•–]|\d{1,3}[.)])(?:\s+\[[ xX]\])?$"#, options: .regularExpression) != nil
     }
 
     /// The text with its first letter lowercased, or nil when the first word keeps its
@@ -136,7 +136,10 @@ public enum CursorFormatter {
         if core == "I" { return nil }
         if core.count >= 2, core.allSatisfy(\.isUppercase) { return nil }
         if core.dropFirst().contains(where: \.isUppercase) { return nil }
-        guard isOrdinaryWord(core.lowercased()) else { return nil }
+        // The whole word, apostrophes included ("Didn't" is checked as "didn't", not "didn").
+        var word = String(rest.prefix(while: { $0.isLetter || $0 == "'" || $0 == "’" }))
+        while word.last == "'" || word.last == "’" { word.removeLast() }
+        guard isOrdinaryWord(word.lowercased().replacingOccurrences(of: "’", with: "'")) else { return nil }
         var output = text
         output.replaceSubrange(start...start, with: String(text[start]).lowercased())
         return output
@@ -168,9 +171,15 @@ public enum CursorFormatter {
         text.count > 1 && text.hasSuffix(".") && !text.hasSuffix("..")
     }
 
-    private static func textFollowsOnLine(_ after: String) -> Bool {
+    private static let continuingAfter: Set<Character> = [",", ";", ":", ".", "?", "!", ")", "]", "}", "…"]
+
+    /// True when the text after the cursor on the same line continues the sentence: its first
+    /// non-space character is a lowercase letter, a digit or punctuation that closes or joins.
+    /// A capital (a new sentence, or a placeholder shown as text) or anything else keeps the stop.
+    static func continuesAfter(_ after: String) -> Bool {
         let line = after.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        return !isBlank(line)
+        guard let first = line.first(where: { !$0.isWhitespace }) else { return false }
+        return first.isLowercase || first.isNumber || continuingAfter.contains(first)
     }
 
     private static func isBlank(_ text: String) -> Bool {

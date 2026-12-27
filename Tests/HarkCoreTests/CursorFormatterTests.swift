@@ -9,6 +9,7 @@ private let ordinary: Set<String> = [
     "we", "should", "go", "the", "meeting", "is", "at", "three", "and", "then", "lunch", "mark", "will",
     "may", "grace", "it", "works", "send", "that", "please", "today", "yes", "sounds", "good", "thanks",
     "see", "you", "later", "buy", "milk", "but", "not", "now", "so", "maybe", "also", "a", "new", "one",
+    "didn't", "doesn't", "isn't", "couldn't", "shouldn't", "haven't", "work", "next", "thing", "done",
 ]
 private func isWord(_ word: String) -> Bool { ordinary.contains(word) }
 
@@ -245,6 +246,47 @@ struct CursorFormatterTests {
         #expect(text("It works.", before: "(", after: ")") == "It works")
         // A greeting line above: new line, capital stays, stop stays (not a chat app).
         #expect(text("We go.", before: "Hi Sam,\n") == "We go.")
+    }
+
+    // MARK: Review fixes
+
+    @Test func stopKeptWhenFollowingTextStartsANewSentence() {
+        #expect(text("It works.", before: "Done. ", after: " Next thing.") == "It works.")
+        #expect(text("It works.", after: "Next thing.") == "It works.")
+        // A placeholder exposed as real text after the cursor, with no placeholder attribute.
+        #expect(text("It works.", after: "Reply to Claude...") == "It works.")
+        #expect(text("It works.", after: " \u{201C}Quoted\u{201D}") == "It works.")
+    }
+
+    @Test func stopDroppedWhenFollowingTextContinuesTheSentence() {
+        #expect(text("It works.", after: " and then lunch") == "It works")
+        #expect(text("It works.", after: " 3 times") == "It works")
+        #expect(text("It works.", after: ", mostly") == "It works")
+        #expect(text("It works.", after: ".") == "It works")
+        #expect(text("It works.", after: "?") == "It works")
+        #expect(text("It works.", after: ")") == "It works")
+        // No space is added between the text and a following letter.
+        #expect(text("It works.", after: "and more") == "It works")
+    }
+
+    @Test func negativeContractionsAreCheckedAsWholeWords() {
+        for (word, lowered) in [
+            ("Didn't", "didn't"), ("Doesn't", "doesn't"), ("Isn't", "isn't"), ("Couldn't", "couldn't"),
+            ("Shouldn't", "shouldn't"), ("Haven't", "haven't"), ("Didn\u{2019}t", "didn\u{2019}t"),
+        ] {
+            #expect(text("\(word) work.", before: "but ") == "\(lowered) work.")
+        }
+        #expect(text("I'm not sure.", before: "but ") == "I'm not sure.")
+    }
+
+    @Test func markdownCheckboxesAreListMarkers() {
+        #expect(text("Buy milk.", before: "- [ ] ") == "Buy milk.")
+        #expect(text("Buy milk.", before: "- [x] ") == "Buy milk.")
+        #expect(text("Buy milk.", before: "* [X] ") == "Buy milk.")
+        #expect(text("Buy milk.", before: "1. [ ] ") == "Buy milk.")
+        #expect(text("Buy milk.", before: "Todo\n    - [ ] ") == "Buy milk.")
+        #expect(text("Buy milk.", before: "Todo\n\t+ [x] ") == "Buy milk.")
+        #expect(text("Buy milk.", before: "  12) ") == "Buy milk.")
     }
 
     @Test func terminalsAreSkipped() {
