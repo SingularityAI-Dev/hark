@@ -17,7 +17,9 @@ import Testing
     }
 
     @Test func weekdayReplacedAfterBareNo() {
-        #expect(TextCleaner.clean("the meeting is on monday no tuesday at ten") == "The meeting is on tuesday at ten")
+        #expect(TextCleaner.clean("the meeting is on monday, no, tuesday at ten") == "The meeting is on tuesday at ten")
+        // Without commas a lone "no" may be a determiner ("no update in the site"), so it stays.
+        #expect(TextCleaner.clean("the meeting is on monday no tuesday at ten") == "The meeting is on monday no tuesday at ten")
     }
 
     @Test func ordinalReplacedAfterSorry() {
@@ -26,8 +28,12 @@ import Testing
                 == "Book the flight for the sixth of November")
     }
 
+    @Test func ordinalReplacedAfterSetOffSorry() {
+        #expect(TextCleaner.clean("The second, sorry, the third option.") == "The third option.")
+    }
+
     @Test func numberReplacedAfterNo() {
-        #expect(TextCleaner.clean("there were two no three of them") == "There were three of them")
+        #expect(TextCleaner.clean("there were two, no, three of them") == "There were three of them")
     }
 
     @Test func restatedPhraseReplacesTheFirstAttempt() {

@@ -20,16 +20,20 @@ public enum TextCleaner {
     /// walk", "fight the good fight".
     private static let articleRestart = regex(
         #"\b(?:(?:another|the|this|that|my|your|our|his|her|their|some)\s+)?([\w']{2,})\s+(an?\s+\1)\b(?![\w'-])"#)
-    /// A few words abandoned before the same subject starts again: "I was going to I wanted
-    /// to ask". "To" before a subject pronoun is not English, so it marks the restart. Only
-    /// pronouns that change form as objects ("me", "us", "them") are used; "to you" and
-    /// "to it" are ordinary speech.
-    private static let abandonedClause = regex(#"\b(i|we|they|he|she)\s+(?:[\w']+\s+){1,3}to\s+(\1)\b(?![\w'-])"#)
-    /// A question opening abandoned for another: "do you have you found it". Two auxiliaries
-    /// each followed by the same pronoun do not occur in one English clause. "I" is left out
-    /// ("can I have I mean"), and so is a following "know" ("would you have you know").
+    /// An infinitive abandoned before the same subject starts again: "I was going to I wanted
+    /// to ask". Only verbs that take an infinitive count; "the guy I spoke to I really like"
+    /// ends a relative clause in "to" and stays. Only pronouns that change form as objects
+    /// ("me", "us", "them") are used, since "to you" and "to it" are ordinary speech. A
+    /// parenthetical after the pronoun ("I was hoping to I don't know, leave") is not a restart.
+    private static let abandonedClause = regex(
+        #"\b(i|we|they|he|she)(?:'m|'re|'s|'d)?\s+(?:(?:was|were|am|are|is|really|just|also)\s+)?(?:going|gonna|want|wanted|need|needed|trying|tried|meant|planned|hoping|hoped|about|supposed)\s+to\s+(\1)\b(?![\w'-])(?!\s+(?:don't|do\s+not|mean|guess|think|suppose)\b)"#)
+    /// A question opening abandoned for another: "do you have you found it", "so can we should
+    /// we wait". It must open a clause, because "what do you have you can share" is a relative
+    /// clause. The second auxiliary is a modal, a form of "be", or "have" before a past
+    /// participle ("what did you do you regret" stays). "I" is left out ("can I have I mean"),
+    /// and so is a following "know" ("would you have you know").
     private static let abandonedQuestion = regex(
-        #"\b(?:do|does|did|have|has|had|are|is|was|were|can|could|will|would|should|shall)\s+(you|we|they|he|she|it)\s+(do|does|did|have|has|had|are|is|was|were|can|could|will|would|should|shall)\s+(\1)\b(?![\w'-])(?!\s+know\b)"#)
+        #"(?:^|(?<=[,.;:?!]\s)|(?<=^(?:so|and|but|okay|ok|well|then|now)\s)|(?<=[,.;:?!]\s(?:so|and|but|okay|ok|well|then|now)\s))(?:do|does|did|have|has|had|are|is|was|were|can|could|will|would|should|shall)\s+(you|we|they|he|she|it)\s+(are|is|was|were|can|could|will|would|should|shall|have(?=\s+\1\s+\w+(?:ed|en|wn|ne|ght|ound|ot|ad|ade|eard|old|ent|uilt|eft|ost|et|aid|un|on)\b)|has(?=\s+\1\s+\w+(?:ed|en|wn|ne|ght|ound|ot|ad|ade|eard|old|ent|uilt|eft|ost|et|aid|un|on)\b))\s+(\1)\b(?![\w'-])(?!\s+know\b)"#)
     /// "you know" set off by commas is always filler.
     private static let youKnowAside = regex(#",\s*you know\s*,"#)
     private static let youKnow = regex(#"\byou know\b[,]?\s*"#)
@@ -61,7 +65,7 @@ public enum TextCleaner {
         text = replace(stutters, in: text, with: "$1")
         // Nested repeats need more than one pass; stop as soon as a pass changes nothing.
         for _ in 0..<3 {
-            let collapsed = replace(repeatedPhrases, in: text, with: "$1")
+            let collapsed = collapseRepeats(text)
             if collapsed == text { break }
             text = collapsed
         }
@@ -77,6 +81,25 @@ public enum TextCleaner {
         text = replace(leadingJunk, in: text, with: "")
         text = capitaliseSentenceStarts(text)
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Keeps the first copy of each repeated phrase, except a capitalised name said twice
+    /// mid-sentence ("New York, New York"), which is a name, not a restart.
+    private static func collapseRepeats(_ text: String) -> String {
+        var result = text
+        for match in repeatedPhrases.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let whole = Range(match.range, in: result), let first = Range(match.range(at: 1), in: result) else { continue }
+            let second = result[first.upperBound..<whole.upperBound].drop { !$0.isLetter && !$0.isNumber && $0 != "'" }
+            let before = result[..<whole.lowerBound].last { !$0.isWhitespace }
+            let startsSentence = before == nil || ".?!".contains(before!)
+            let firstWord = result[first].prefix { !$0.isWhitespace }.lowercased()
+            let isPronounI = firstWord == "i" || firstWord.hasPrefix("i'")
+            if !isPronounI, result[first].first?.isUppercase == true, second.first?.isUppercase == true, !startsSentence {
+                continue
+            }
+            result.replaceSubrange(whole, with: result[first])
+        }
+        return result
     }
 
     private static func removeFillerYouKnow(_ text: String) -> String {

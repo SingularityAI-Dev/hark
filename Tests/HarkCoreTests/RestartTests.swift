@@ -34,6 +34,7 @@ import Testing
     @Test func abandonedQuestionOpeningIsDropped() {
         #expect(TextCleaner.clean("do you have you found the file") == "Have you found the file")
         #expect(TextCleaner.clean("so can we should we wait") == "So should we wait")
+        #expect(TextCleaner.clean("So could you would you be able to help?") == "So would you be able to help?")
     }
 
     @Test func singleWordRepeatsStayAsToday() {

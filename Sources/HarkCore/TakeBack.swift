@@ -40,9 +40,16 @@ extension TextCleaner {
     private static func replacedStart(_ tokens: [TakeBackToken], cue: Cue) -> Int? {
         let start = cue.start, replacement = cue.end
         guard start > 0, replacement < tokens.count, !tokens[replacement].key.isEmpty else { return nil }
-        // A weak cue after a full stop ("I'll take two. Sorry, one more thing") starts a new
-        // thought far more often than it corrects the last one.
-        if tokens[start - 1].endsSentence && !cue.isStrong { return nil }
+        if !cue.isStrong {
+            // A weak cue after a full stop ("I'll take two. Sorry, one more thing") starts a
+            // new thought far more often than it corrects the last one.
+            if tokens[start - 1].endsSentence { return nil }
+            // A lone "no" or "wait" is a determiner or a verb ("no update in the site",
+            // "wait until Monday") unless it is set off on both sides: "Tuesday, no, Wednesday".
+            if tokens[start].key != "sorry", !(tokens[start - 1].endsClause && tokens[cue.end - 1].endsClause) {
+                return nil
+            }
+        }
         let windowStart = max(0, start - takeBackWindow)
         // The replaced words never span a sentence break, except the one just before the cue.
         var earliest = windowStart
@@ -189,11 +196,21 @@ private struct Cue {
         "less", "sooner", "chance", "time", "point",
     ]
 
+    /// Words before "sorry" that make it an adjective, not a cue: "I'm sorry I was late",
+    /// "we feel sorry", "so sorry", "say sorry".
+    private static let beforeSorry: Set<String> = [
+        "i'm", "im", "am", "is", "are", "was", "were", "be", "been", "being", "you're", "we're", "they're",
+        "he's", "she's", "it's", "feel", "feels", "felt", "look", "looks", "looked", "seem", "seems", "seemed",
+        "so", "really", "very", "too", "truly", "terribly", "deeply", "awfully", "quite", "how", "say", "said",
+        "says", "saying", "not",
+    ]
+
     static func parse(_ tokens: [TakeBackToken], at start: Int) -> Cue? {
         var index = start, words = 0, strong = false
         while index < tokens.count {
             let key = tokens[index].key
             let next = index + 1 < tokens.count ? tokens[index + 1].key : ""
+            if key == "sorry", index > 0, beforeSorry.contains(tokens[index - 1].key) { break }
             if key == "oh" && index == start {
                 index += 1
             } else if key == "i" && (next == "mean" || next == "meant") {
@@ -211,7 +228,10 @@ private struct Cue {
                 break
             }
         }
-        guard words > 0 else { return nil }
+        // "Actually" on its own is an adverb ("on Monday, actually, the office is closed");
+        // it marks a take-back only beside another cue ("actually no").
+        let onlyActually = tokens[start..<index].allSatisfy { $0.key == "actually" || $0.key == "oh" }
+        guard words > 0, !(words == 1 && onlyActually) else { return nil }
         return Cue(start: start, end: index, isStrong: strong || words >= 2)
     }
 }
