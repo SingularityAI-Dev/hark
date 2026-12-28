@@ -46,12 +46,15 @@ public enum ThinkingPauses {
         var cursor = 0
         for match in pattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
             let word = source.substring(with: match.range(at: 1))
+            guard neverEnding.contains(word) else { continue }
             let mark = source.substring(with: match.range(at: 3))
             let restStart = match.range.location + match.range.length
-            let rest = source.substring(from: restStart)
+            // Only the nearby text is copied, so long dictations stay linear.
+            let rest = source.substring(with: NSRange(location: restStart, length: min(60, source.length - restStart)))
             let next = String(rest.prefix(while: { $0.isLetter || $0 == "'" || $0 == "’" }))
                 .lowercased().replacingOccurrences(of: "’", with: "'")
-            guard shouldJoin(word: word, mark: mark, next: next, before: source.substring(to: match.range.location))
+            guard shouldJoin(word: word, mark: mark, next: next, before: source.substring(
+                with: NSRange(location: max(0, match.range.location - 40), length: min(40, match.range.location))))
             else { continue }
             output += source.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
             output += word + source.substring(with: match.range(at: 2)) + " "

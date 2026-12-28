@@ -165,3 +165,13 @@ private func join(_ text: String) -> String {
         #expect(TextCleaner.clean("I want to buy the. Red car.") == "I want to buy the. Red car.")
     }
 }
+
+@Suite struct ThinkingPausesSpeedTests {
+    @Test func longDictationWithManyStopsStaysFast() {
+        let sentence = "I want to buy the. Red car. It works. We went to the shop and. Then home. "
+        let text = String(repeating: sentence, count: 700)  // about 10,000 words
+        let began = ContinuousClock.now
+        _ = TextCleaner.clean(text, dictionary: dictionary, isOrdinaryWord: isWord)
+        #expect(ContinuousClock.now - began < .milliseconds(500))
+    }
+}
