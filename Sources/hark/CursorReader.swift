@@ -20,6 +20,8 @@ enum CursorReader {
         var context: CursorContext?
         var outcome: Outcome
         var milliseconds: Int
+        /// Step names, Accessibility error codes and the field's role. Never text.
+        var detail: String = ""
     }
 
     static let deadlineMilliseconds = 50
@@ -45,23 +47,25 @@ enum CursorReader {
     /// Reads the focused field, waiting at most `deadlineMilliseconds`.
     static func read() -> Read {
         let began = ContinuousClock.now
-        let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown"
+        let front = NSWorkspace.shared.frontmostApplication
+        let bundleID = front?.bundleIdentifier ?? "unknown"
+        let pid = front?.processIdentifier ?? 0
         if CursorFormatter.isTerminal(bundleID) { return Read(context: nil, outcome: .terminal, milliseconds: 0) }
 
         let box = ResultBox()
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global(qos: .userInteractive).async {
-            box.set(readFocused(bundleID: bundleID))
+            box.set(readFocused(bundleID: bundleID, pid: pid))
             done.signal()
         }
         let waited = done.wait(timeout: .now() + .milliseconds(deadlineMilliseconds))
         let elapsed = milliseconds(since: began)
-        guard waited == .success, let result = box.get(), elapsed <= deadlineMilliseconds else {
-            return Read(context: nil, outcome: .timeout, milliseconds: elapsed)
+        guard waited == .success, let (result, detail) = box.get(), elapsed <= deadlineMilliseconds else {
+            return Read(context: nil, outcome: .timeout, milliseconds: elapsed, detail: box.get()?.1 ?? "late")
         }
         switch result {
-        case .success(let context): return Read(context: context, outcome: .applied, milliseconds: elapsed)
-        case .failure(let failure): return Read(context: nil, outcome: failure.outcome, milliseconds: elapsed)
+        case .success(let context): return Read(context: context, outcome: .applied, milliseconds: elapsed, detail: detail)
+        case .failure(let failure): return Read(context: nil, outcome: failure.outcome, milliseconds: elapsed, detail: detail)
         }
     }
 
@@ -69,25 +73,61 @@ enum CursorReader {
         let outcome: Outcome
     }
 
+    /// Electron apps build their accessibility tree only when asked. Called when recording
+    /// starts, so the cost never lands on the paste. Uses Electron's own switch,
+    /// AXManualAccessibility, which only affects that app; AXEnhancedUserInterface is avoided
+    /// because it also changes window animations and confuses window managers. Left on, as a
+    /// screen reader would leave it.
+    static func prepare() {
+        guard let app = NSWorkspace.shared.frontmostApplication, let url = app.bundleURL,
+            FileManager.default.fileExists(atPath: url.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path)
+        else { return }
+        let pid = app.processIdentifier
+        DispatchQueue.global(qos: .utility).async {
+            let element = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(element, 0.25)
+            AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
+    }
+
     /// Holds the background read's result; the caller may have stopped waiting for it.
     private final class ResultBox: @unchecked Sendable {
         private let lock = NSLock()
-        private var value: Result<CursorContext, Failure>?
-        func set(_ result: Result<CursorContext, Failure>) { lock.withLock { value = result } }
-        func get() -> Result<CursorContext, Failure>? { lock.withLock { value } }
+        private var value: (Result<CursorContext, Failure>, String)?
+        func set(_ result: (Result<CursorContext, Failure>, String)) { lock.withLock { value = result } }
+        func get() -> (Result<CursorContext, Failure>, String)? { lock.withLock { value } }
     }
 
-    private static func readFocused(bundleID: String) -> Result<CursorContext, Failure> {
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, messagingTimeout)
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-            let focused, CFGetTypeID(focused) == AXUIElementGetTypeID()
-        else { return .failure(Failure(outcome: .noElement)) }
-        let element = focused as! AXUIElement
+    private static func readFocused(bundleID: String, pid: pid_t) -> (Result<CursorContext, Failure>, String) {
+        var steps: [String] = []
+        let result = readFocused(bundleID: bundleID, pid: pid, steps: &steps)
+        return (result, steps.joined(separator: " "))
+    }
+
+    /// The focused element: the system-wide answer first, then the frontmost app's own
+    /// (Chromium and Electron apps can refuse the system-wide question and still answer the
+    /// app-level one).
+    private static func focusedElement(pid: pid_t, steps: inout [String]) -> AXUIElement? {
+        for (name, source) in [("sys", AXUIElementCreateSystemWide()), ("app", pid > 0 ? AXUIElementCreateApplication(pid) : nil)] {
+            guard let source else { continue }
+            AXUIElementSetMessagingTimeout(source, messagingTimeout)
+            var focused: CFTypeRef?
+            let status = AXUIElementCopyAttributeValue(source, kAXFocusedUIElementAttribute as CFString, &focused)
+            if status == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() {
+                steps.append("\(name)=ok")
+                return (focused as! AXUIElement)
+            }
+            steps.append("\(name)=\(status.rawValue)")
+        }
+        return nil
+    }
+
+    private static func readFocused(bundleID: String, pid: pid_t, steps: inout [String]) -> Result<CursorContext, Failure> {
+        guard let element = focusedElement(pid: pid, steps: &steps) else { return .failure(Failure(outcome: .noElement)) }
         AXUIElementSetMessagingTimeout(element, messagingTimeout)
 
         let role = string(element, kAXRoleAttribute) ?? ""
+        steps.append("role=\(role.isEmpty ? "none" : role)")
         let subrole = string(element, kAXSubroleAttribute) ?? ""
         if subrole == (kAXSecureTextFieldSubrole as String) { return .failure(Failure(outcome: .secure)) }
         guard textRoles.contains(role) else { return .failure(Failure(outcome: .notText)) }

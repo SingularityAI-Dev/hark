@@ -59,6 +59,8 @@ public struct PolishTrace: Codable, Equatable, Sendable {
     public var cursorRead: String?
     public var cursorReadMilliseconds: Int?
     public var cursorRules: [String]?
+    /// Step names, Accessibility error codes and the field's role, for diagnosing failed reads.
+    public var cursorReadDetail: String?
 
     public init(
         entryID: UUID, winner: Path, skipped: Skip? = nil, shiftFlipped: Bool = false,
@@ -101,5 +103,6 @@ public struct PolishTrace: Codable, Equatable, Sendable {
         cursorRead = try values.decodeIfPresent(String.self, forKey: .cursorRead)
         cursorReadMilliseconds = try values.decodeIfPresent(Int.self, forKey: .cursorReadMilliseconds)
         cursorRules = try values.decodeIfPresent([String].self, forKey: .cursorRules)
+        cursorReadDetail = try values.decodeIfPresent(String.self, forKey: .cursorReadDetail)
     }
 }

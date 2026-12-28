@@ -164,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         case .start:
             targetApp = NSWorkspace.shared.frontmostApplication?.localizedName
             screenRead = ScreenReader.start(dictionary: settings.dictionary, localeID: settings.localeID)
+            CursorReader.prepare()
             // Read the last paste's field back once, unless a paste is still on its way or
             // Return already read it.
             if settings.learnFromEdits, inFlight == 0 {
@@ -248,6 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     result.trace.cursorRead = fitted.read.outcome.rawValue
                     result.trace.cursorReadMilliseconds = fitted.read.milliseconds
                     result.trace.cursorRules = fitted.rules.map(\.rawValue)
+                    result.trace.cursorReadDetail = fitted.read.detail
                     await TraceLog.shared.append(result.trace)
                     if settings.learnFromEdits {
                         let target = pasteTarget

@@ -226,6 +226,11 @@ struct CursorFormatterTests {
         let decoded = try JSONDecoder().decode(PolishTrace.self, from: data)
         #expect(decoded.cursorRules == ["lowercaseStart", "leadingSpace"])
         #expect(decoded.cursorRead == "applied")
+        #expect(decoded.cursorReadDetail == nil)
+        var detailed = trace
+        detailed.cursorReadDetail = "sys=-25212 app=ok role=AXTextArea"
+        let roundTrip = try JSONDecoder().decode(PolishTrace.self, from: JSONEncoder().encode(detailed))
+        #expect(roundTrip.cursorReadDetail == "sys=-25212 app=ok role=AXTextArea")
         // Older lines without the fields still decode.
         var old = trace
         old.cursorRead = nil
