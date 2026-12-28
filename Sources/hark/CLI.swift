@@ -133,7 +133,7 @@ enum CLI {
         case ("--replay", let path?):
             return await replay(path, onScreen: parsed.flags.contains("--on-screen"))
         case ("--clean", let text?):
-            print(TextCleaner.clean(text))
+            print(await Dictation.clean(text, dictionary: appSnapshot().dictionary, localeID: Settings.shared.localeID))
             return 0
         case ("--cursor-read", let text):
             // After 3 s (time to click into a field), read the focused field as a paste would
@@ -187,7 +187,8 @@ enum CLI {
         for line in data.split(separator: UInt8(ascii: "\n")) {
             guard let entry = try? JSONDecoder().decode(Entry.self, from: line) else { continue }
             total += 1
-            let cleaned = TextCleaner.clean(TextCleaner.apply(snapshot.corrections, to: entry.raw))
+            let cleaned = Dictation.clean(
+                TextCleaner.apply(snapshot.corrections, to: entry.raw), dictionary: snapshot.dictionary, localeID: localeID)
             let began = ContinuousClock.now
             let result = Dictation.snap(cleaned, dictionary: snapshot.dictionary, screen: screen, localeID: localeID)
             let time = milliseconds(since: began)

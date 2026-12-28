@@ -59,8 +59,17 @@ public enum TextCleaner {
             in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
     }
 
-    public static func clean(_ raw: String) -> String {
+    /// `isOrdinaryWord` (the spell checker) turns on `ThinkingPauses`, which needs it to know
+    /// which capitals to keep; without it no pause break is joined.
+    public static func clean(
+        _ raw: String, dictionary: [String] = [], isOrdinaryWord: ((String) -> Bool)? = nil
+    ) -> String {
         var text = replace(strayHash, in: raw, with: "")
+        // Before fillers, which take a full stop with them, and before the repeat and restart
+        // rules, so "the. The red car" collapses like "the the red car".
+        if let isOrdinaryWord {
+            text = ThinkingPauses.join(text, dictionary: dictionary, isOrdinaryWord: isOrdinaryWord)
+        }
         text = replace(fillers, in: text, with: "")
         text = replace(stutters, in: text, with: "$1")
         // Nested repeats need more than one pass; stop as soon as a pass changes nothing.
