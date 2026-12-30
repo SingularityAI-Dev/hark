@@ -69,7 +69,7 @@ enum ScreenReader {
 }
 
 /// Measures whether the Claude app and Chrome let Hark read a window, in
-/// `screen-probe-counts.json`: how many pieces of text, how long it took and whether Claude's
+/// `screen-probe-counts-2.json`: how many pieces of text, how long it took and whether Claude's
 /// messages are marked apart from the speaker's. Numbers only, never text. Stops after
 /// `maximumRuns` dictations in each app.
 actor ScreenProbe {
@@ -93,29 +93,48 @@ actor ScreenProbe {
         /// The app's own style names that look like message markers ("font-claude-message"),
         /// to learn how it tells the two sides apart. Part of the app's code, not its text.
         var styleNames: Set<String> = []
+        /// How many elements of each kind were found, such as "AXGroup".
+        var roles: [String: Int] = [:]
     }
     struct Run: Codable {
         var bundleID: String
         var readings: [Reading]
+        /// What the app answered when asked to show its text (0 is success, see `AXError`),
+        /// and whether the switch reads back as on.
+        var wakeStatus: Int?
+        var wakeReadsOn: Bool?
     }
 
-    private let url = HarkPaths.supportFolder.appendingPathComponent("screen-probe-counts.json")
+    private let url = HarkPaths.supportFolder.appendingPathComponent("screen-probe-counts-2.json")
+
+    private var busy = false
+
+    private func load() -> [Run] {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([Run].self, from: $0) } ?? []
+    }
 
     func run(pid: pid_t, bundleID: String) async {
-        var runs = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([Run].self, from: $0) } ?? []
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        var runs = load()
         guard runs.count(where: { $0.bundleID == bundleID }) < Self.maximumRuns else { return }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
-        var readings = [Self.read(app, step: "asIs")]
+        var run = Run(bundleID: bundleID, readings: [Self.read(app, step: "asIs")])
         if bundleID == Self.claude, ScreenReader.attribute(app, Self.wakeAttribute) as? Bool != true {
-            AXUIElementSetAttributeValue(app, Self.wakeAttribute as CFString, kCFBooleanTrue)
-            try? await Task.sleep(for: .milliseconds(300))
-            readings.append(Self.read(app, step: "woken300ms"))
-            try? await Task.sleep(for: .seconds(1))
-            readings.append(Self.read(app, step: "woken1300ms"))
+            run.wakeStatus = Int(AXUIElementSetAttributeValue(app, Self.wakeAttribute as CFString, kCFBooleanTrue).rawValue)
+            run.wakeReadsOn = ScreenReader.attribute(app, Self.wakeAttribute) as? Bool
+            let woken = ContinuousClock.now
+            for delay in [300, 1300, 3000, 6000] {
+                try? await Task.sleep(until: woken + .milliseconds(delay))
+                let reading = Self.read(app, step: "woken\(delay)ms")
+                run.readings.append(reading)
+                if reading.texts > 0, delay >= 1300 { break }
+            }
             AXUIElementSetAttributeValue(app, Self.wakeAttribute as CFString, kCFBooleanFalse)
         }
-        runs.append(Run(bundleID: bundleID, readings: readings))
+        runs.append(run)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(runs) { try? data.write(to: url, options: .atomic) }
@@ -153,6 +172,7 @@ actor ScreenProbe {
             let marks = (styles + [values[4] as? String ?? ""]).joined(separator: " ").lowercased()
             if marks.contains("user-message") { reading.speakerMarks += 1 }
             if marks.contains("font-claude") || marks.contains("claude-response") { reading.claudeMarks += 1 }
+            reading.roles[values[0] as? String ?? "unknown", default: 0] += 1
             switch values[0] as? String {
             case kAXStaticTextRole:
                 reading.texts += 1
