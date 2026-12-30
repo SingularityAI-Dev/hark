@@ -12,7 +12,7 @@ enum Dictation {
         skip: PolishTrace.Skip?, shiftFlipped: Bool, sink: (@Sendable (PolishTrace) -> Void)?
     ) async -> RefineResult {
         let corrected = TextCleaner.apply(snapshot.corrections, to: raw)
-        let cleaned = TextCleaner.clean(corrected)
+        let cleaned = await clean(corrected, dictionary: snapshot.dictionary, localeID: localeID)
         // Before polish only the Dictionary is used, so a name that came from the screen is
         // never in the text a polish server receives.
         let named = await snap(cleaned, dictionary: snapshot.dictionary, localeID: localeID)
@@ -24,6 +24,11 @@ enum Dictation {
         result.trace.dictionarySnaps = named.fromDictionary + final.fromDictionary
         result.trace.screenSnaps = final.fromScreen
         return result
+    }
+
+    /// The rule-based cleanup, with the spell checker so pause breaks can be joined.
+    @MainActor static func clean(_ text: String, dictionary: [String], localeID: String) -> String {
+        TextCleaner.clean(text, dictionary: dictionary) { isOrdinaryWord($0, localeID: localeID) }
     }
 
     /// On the main actor because AppKit's spell checker belongs there.
