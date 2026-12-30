@@ -54,6 +54,13 @@ public struct PolishTrace: Codable, Equatable, Sendable {
     /// only, never the names.
     public var dictionarySnaps = 0
     public var screenSnaps = 0
+    /// Cursor formatting: how the read of the field went, how long it took, and which rules
+    /// fired. Never the text beside the cursor.
+    public var cursorRead: String?
+    public var cursorReadMilliseconds: Int?
+    public var cursorRules: [String]?
+    /// Step names, Accessibility error codes and the field's role, for diagnosing failed reads.
+    public var cursorReadDetail: String?
 
     public init(
         entryID: UUID, winner: Path, skipped: Skip? = nil, shiftFlipped: Bool = false,
@@ -93,5 +100,9 @@ public struct PolishTrace: Codable, Equatable, Sendable {
         late = try values.decodeIfPresent(Bool.self, forKey: .late) ?? false
         dictionarySnaps = try values.decodeIfPresent(Int.self, forKey: .dictionarySnaps) ?? 0
         screenSnaps = try values.decodeIfPresent(Int.self, forKey: .screenSnaps) ?? 0
+        cursorRead = try values.decodeIfPresent(String.self, forKey: .cursorRead)
+        cursorReadMilliseconds = try values.decodeIfPresent(Int.self, forKey: .cursorReadMilliseconds)
+        cursorRules = try values.decodeIfPresent([String].self, forKey: .cursorRules)
+        cursorReadDetail = try values.decodeIfPresent(String.self, forKey: .cursorReadDetail)
     }
 }
