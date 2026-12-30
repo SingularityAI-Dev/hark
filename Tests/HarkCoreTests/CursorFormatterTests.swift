@@ -81,7 +81,7 @@ struct CursorFormatterTests {
 
     @Test func wordsUnknownInLowercaseKeepCapital() {
         // Proper nouns the spell checker does not accept in lowercase.
-        #expect(text("Rainier will go.", before: "and ") == "Rainier will go.")
+        #expect(text("Zanele will go.", before: "and ") == "Zanele will go.")
         #expect(text("Johannesburg is good.", before: "and ") == "Johannesburg is good.")
     }
 
